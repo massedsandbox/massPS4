@@ -1,0 +1,58 @@
+name: Publish massPS4 release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        edition: [standard, lite-x64, lite-x86]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          & ./tools/icon.ps1
+          $edition = '${{ matrix.edition }}'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs $(if ($edition -eq 'lite-x86') { 'VC\Auxiliary\Build\vcvars32.bat' } else { 'VC\Auxiliary\Build\vcvars64.bat' })
+          $flags = '/DMASSPS4_LEGACY /D_WIN32_WINNT=0x0601 /DWINVER=0x0601'
+          $libs = '/SUBSYSTEM:WINDOWS,6.01'
+          $name = if ($edition -eq 'lite-x86') { 'massPS4-Win7-x86' } else { 'massPS4-Win7-x64' }
+          if ($edition -eq 'standard') {
+            nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory packages -NonInteractive
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $sdk = (Resolve-Path 'packages/Microsoft.Web.WebView2.1.0.2903.40/build/native').Path
+            $flags = '/I"' + $sdk + '\include"'
+            $libs = '"' + $sdk + '\x64\WebView2LoaderStatic.lib" version.lib shlwapi.lib /SUBSYSTEM:WINDOWS'
+            $name = 'massPS4'
+          }
+          $command = 'call "' + $vcvars + '" && rc /fo build\app.res build\app.rc && cl /EHsc /std:c++17 /utf-8 /O2 /MT ' + $flags + ' src\main.cpp build\app.res /Fe:build\' + $name + '.exe /link user32.lib advapi32.lib gdi32.lib ' + $libs
+          cmd.exe /d /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.edition }}
+          path: build/*.exe
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then tag="build-$GITHUB_RUN_NUMBER"; fi
+          gh release create "$tag" dist/*.exe --target "$GITHUB_SHA" --title "massPS4 $tag" --notes "Standard and experimental Windows 7 Lite builds. XP is not included until compatibility is verified."
