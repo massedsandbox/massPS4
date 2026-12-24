@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-2022
     strategy:
       matrix:
-        edition: [standard, lite-x64, lite-x86]
+        edition: [standard, lite-x86]
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
@@ -56,4 +56,9 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           if [ "$GITHUB_REF_TYPE" != tag ]; then tag="build-$GITHUB_RUN_NUMBER"; fi
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if gh release view "$old" --json assets --jq '.assets[].name' | grep -Fxq massPS4-Win7-x64.exe; then
+              gh release delete-asset "$old" massPS4-Win7-x64.exe --yes
+            fi
+          done
           gh release create "$tag" dist/*.exe --target "$GITHUB_SHA" --title "massPS4 $tag" --notes "Standard and experimental Windows 7 Lite builds. XP is not included until compatibility is verified."
