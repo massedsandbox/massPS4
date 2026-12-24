@@ -83,7 +83,7 @@ static void openBrowser(){
 }
 
 static ULONGLONG boot=0;
-static bool bootSound=false;
+static constexpr int bootDuration=8500;
 static void sound(int type){
  static std::vector<short> samples[4];
  static std::vector<unsigned char> waves[4];
@@ -109,7 +109,7 @@ void toggle(){
 }
 void key(WPARAM k){
  if(k==VK_F11){toggle();return;}
- if(GetTickCount64()-boot<6500)return;
+ if(GetTickCount64()-boot<bootDuration)return;
  if(k==VK_LEFT||k==VK_RIGHT||k==VK_UP||k==VK_DOWN)sound(1);else if(k==VK_RETURN)sound(2);else if(k==VK_ESCAPE)sound(3);
  if(browsing){if(k==VK_ESCAPE)closeBrowser();return;}
  if(login){if(k==VK_RETURN){login=false;transitionStart=GetTickCount64();}return;}
@@ -160,12 +160,30 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  float drift=float(sin(GetTickCount64()*.00025)*W*.025);
  GraphicsPath ribbon;ribbon.StartFigure();ribbon.AddBezier(-W*.1f,H*.15f,W*.25f,H*.52f,W*.65f,H*.49f,W*.83f,H*1.12f);ribbon.AddBezier(W*.83f,H*1.12f,W*.55f,H*.58f,W*.17f,H*.52f,-W*.1f,H*.25f);ribbon.CloseFigure();
  g.TranslateTransform(drift,0);SolidBrush glow(login?Color(35,28,130,255):Color(80,8,63,130));g.FillPath(&glow,&ribbon);
- }int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(GetTickCount64()-boot<6500){
+ }int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(GetTickCount64()-boot<bootDuration){
  RECT all={0,0,W,H};FillRect(dc,&all,(HBRUSH)GetStockObject(BLACK_BRUSH));
- double t=(GetTickCount64()-boot)/1000.0;double phase=t<2.5?t/2.5:(t-2.5)/4.0;
- int shade=int(245*sin(3.14159265*phase));SetTextColor(dc,RGB(shade,shade,shade));
- if(t<2.5)centered(dc,W,H/2-50,90,L"PS4");
- else centered(dc,W,H/2-15,W/48,L"See important health and safety warnings in the Settings menu.");
+ double t=(GetTickCount64()-boot)/1000.0;
+ auto fade=[](double v){return v<0?0.0:v>1?1.0:v*v*(3-2*v);};
+ if(t<3.5){
+ using namespace Gdiplus;
+ Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+ double alpha=fade(t/.8)*fade((3.5-t)/.7);
+ float scale=float(W*.19/240.0*(.94+.06*fade(t/2)));
+ g.TranslateTransform(W/2.f-120*scale,H/2.f-36*scale);g.ScaleTransform(scale,scale);
+ SolidBrush ink(Color(BYTE(255*alpha),255,255,255));
+ GraphicsPath emblem;
+ PointF p[]={PointF(22,4),PointF(22,65),PointF(34,70),PointF(34,19),PointF(42,23),PointF(42,45),PointF(53,40),PointF(53,23),PointF(47,13)};
+ emblem.AddPolygon(p,9);g.FillPath(&ink,&emblem);
+ GraphicsPath base;PointF q[]={PointF(18,40),PointF(3,47),PointF(0,53),PointF(7,58),PointF(19,61),PointF(19,54),PointF(10,51),PointF(19,47)};base.AddPolygon(q,8);
+ PointF z[]={PointF(38,54),PointF(58,46),PointF(72,49),PointF(76,55),PointF(69,60),PointF(38,72),PointF(38,65),PointF(65,54),PointF(59,53),PointF(38,61)};base.AddPolygon(z,10);g.FillPath(&ink,&base);
+ Pen pen(Color(BYTE(255*alpha),255,255,255),5);pen.SetLineJoin(LineJoinRound);
+ GraphicsPath letters;letters.StartFigure();letters.AddLine(91,21,126,21);letters.AddBezier(126,21,140,21,140,39,126,39);letters.AddLine(126,39,97,39);letters.AddLine(97,39,97,58);
+ letters.StartFigure();letters.AddLine(185,21,161,21);letters.AddBezier(161,21,149,21,151,39,151,44);letters.AddBezier(151,44,151,58,143,58,133,58);
+ letters.StartFigure();letters.AddLine(224,21,190,46);letters.AddLine(190,46,240,46);letters.StartFigure();letters.AddLine(224,21,224,58);g.DrawPath(&pen,&letters);
+ }else{
+ double u=t-3.5;int shade=int(190*fade(u/.8)*fade((5.0-u)/.9));SetTextColor(dc,RGB(shade,shade,shade));
+ centered(dc,W,H/2-W/96,W/48,L"See important health and safety warnings in the Settings menu.");
+ }
  }else if(login){
  label(dc,W/18,H/22,W/15,L"PS4");
  centered(dc,W,H/5,W/43,L"Welcome Back to PlayStation");
