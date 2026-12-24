@@ -22,7 +22,7 @@ jobs:
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) { throw "MSVC not installed" }
           $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-          $command = 'call "' + $vcvars + '" && rc /fo build\\app.res build\\app.rc && cl /EHsc /std:c++17 /utf-8 /I"' + $sdk + '\include" src\main.cpp build\app.res /Fe:build\massPS4.exe /link "' + $sdk + '\x64\WebView2LoaderStatic.lib" user32.lib version.lib shlwapi.lib gdi32.lib /SUBSYSTEM:WINDOWS'
+          $command = 'call "' + $vcvars + '" && rc /fo build\\app.res build\\app.rc && cl /EHsc /std:c++17 /utf-8 /I"' + $sdk + '\include" src\main.cpp build\app.res /Fe:build\massPS4.exe /link "' + $sdk + '\x64\WebView2LoaderStatic.lib" user32.lib advapi32.lib version.lib shlwapi.lib gdi32.lib /SUBSYSTEM:WINDOWS'
           cmd.exe /d /c $command
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
