@@ -8,24 +8,26 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Install XP-compatible MSVC components
+      - name: Install MinGW cross compiler
         shell: pwsh
+        timeout-minutes: 10
         run: |
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
-          $p = Start-Process $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.v141.x86.x64 --add Microsoft.VisualStudio.Component.WinXP --quiet --norestart" -Wait -PassThru
-          if ($p.ExitCode -notin @(0,3010)) { exit $p.ExitCode }
+          choco install mingw --version=8.1.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile XP candidate
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
           & ./tools/icon.ps1
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
-          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-          $command = 'call "' + $vcvars + '" -vcvars_ver=14.16 && rc /fo build\app.res build\app.rc && cl /EHsc /std:c++17 /utf-8 /O2 /MT /DMASSPS4_LEGACY /DMASSPS4_XP /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 src\main.cpp build\app.res /Fe:build\massPS4-XP-x86.exe /link user32.lib advapi32.lib gdi32.lib /SUBSYSTEM:WINDOWS,5.01'
-          cmd.exe /d /c $command
+          $g = Get-ChildItem C:\tools -Filter i686-w64-mingw32-g++.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$g) { throw "32-bit MinGW compiler not found; XP candidate cannot be built" }
+          $bin = $g.Directory.FullName
+          & "$bin\i686-w64-mingw32-windres.exe" build/app.rc -O coff -o build/app.o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $g.FullName -std=c++17 -O2 -static -municode -mwindows -DMASSPS4_LEGACY -DMASSPS4_XP -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 src/main.cpp build/app.o -o build/massPS4-XP-x86.exe -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 -lgdiplus -lwinmm -lcomdlg32 -lcomctl32 -lole32 -lshell32 -lgdi32 -ladvapi32
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
