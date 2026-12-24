@@ -13,6 +13,7 @@ jobs:
       - name: Compile native prototype
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force build | Out-Null
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) { throw "MSVC not installed" }
