@@ -1,6 +1,10 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <mmsystem.h>
+#include <vector>
+#include <cstring>
+#pragma comment(lib,"winmm.lib")
 #include <xinput.h>
 #include <string>
 #include <cmath>
@@ -78,6 +82,20 @@ static void openBrowser(){
  }).Get());if(FAILED(hr))fail();
 }
 
+static ULONGLONG boot=0;
+static bool bootSound=false;
+static void sound(int type){
+ static std::vector<short> samples[4];
+ static std::vector<unsigned char> waves[4];
+ if(waves[type].empty()){
+ int n=type==0?44100: type==2?7500:4000;
+ auto &v=waves[type];v.resize(44+n*2);
+ auto put=[&](int p,unsigned x,int bytes){for(int i=0;i<bytes;i++)v[p+i]=(unsigned char)(x>>(8*i));};
+ memcpy(v.data(),"RIFF",4);put(4,36+n*2,4);memcpy(v.data()+8,"WAVEfmt ",8);put(16,16,4);put(20,1,2);put(22,1,2);put(24,44100,4);put(28,88200,4);put(32,2,2);put(34,16,2);memcpy(v.data()+36,"data",4);put(40,n*2,4);
+ for(int i=0;i<n;i++){double t=i/44100.0,u=double(i)/n;double f=type==0?220:type==1?880:type==2?660:330;double a=sin(3.14159265*u)*exp(-2*u);double s=sin(6.2831853*f*t)+.35*sin(6.2831853*f*1.5*t);put(44+i*2,(unsigned short)(short)(5000*a*s),2);}
+ }
+ PlaySoundW(reinterpret_cast<LPCWSTR>(waves[type].data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);
+}
 static bool full=false, login=true, upper=false, detail=false;
 static int selected=0, functionIndex=0;
 static double tileFocus[5]={1,0,0,0,0};
@@ -91,6 +109,8 @@ void toggle(){
 }
 void key(WPARAM k){
  if(k==VK_F11){toggle();return;}
+ if(GetTickCount64()-boot<6500)return;
+ if(k==VK_LEFT||k==VK_RIGHT||k==VK_UP||k==VK_DOWN)sound(1);else if(k==VK_RETURN)sound(2);else if(k==VK_ESCAPE)sound(3);
  if(browsing){if(k==VK_ESCAPE)closeBrowser();return;}
  if(login){if(k==VK_RETURN){login=false;transitionStart=GetTickCount64();}return;}
  if(k==VK_ESCAPE){if(detail)detail=false;else login=true;transitionStart=GetTickCount64();return;}
@@ -102,6 +122,7 @@ void key(WPARAM k){
  if(k==VK_RETURN){if(!upper&&selected==2){openBrowser();return;}detail=true;transitionStart=GetTickCount64();}
 }
 void label(HDC dc,int x,int y,int size,const wchar_t* s){HFONT f=CreateFontW(-size,0,0,0,FW_LIGHT,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");auto old=SelectObject(dc,f);TextOutW(dc,x,y,s,lstrlenW(s));SelectObject(dc,old);DeleteObject(f);}
+void centered(HDC dc,int W,int y,int size,const wchar_t* s){HFONT f=CreateFontW(-size,0,0,0,FW_LIGHT,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");auto old=SelectObject(dc,f);SIZE z;GetTextExtentPoint32W(dc,s,lstrlenW(s),&z);TextOutW(dc,(W-z.cx)/2,y,s,lstrlenW(s));SelectObject(dc,old);DeleteObject(f);}
 void artwork(HDC dc,int x,int y,int s,int kind){
  using namespace Gdiplus;
  POINT origin={0,0};GetViewportOrgEx(dc,&origin);
@@ -119,7 +140,8 @@ void artwork(HDC dc,int x,int y,int s,int kind){
  case 4:g.DrawArc(&p,29,10,42,50,0,180);line(29,10,71,10);line(29,10,29,35);line(71,10,71,35);g.DrawArc(&p,9,15,31,38,0,180);g.DrawArc(&p,60,15,31,38,0,180);line(50,60,50,83);line(28,84,72,84);break;
  case 5:rect(9,30,91,83);rect(34,15,66,30);line(9,48,91,48);rect(44,44,56,56);break;
  case 6:g.DrawArc(&p,13,13,74,74,-55,290);line(50,5,50,49);break;
- case 7:for(int i=0;i<4;i++)rect(12+(i%2)*40,12+(i/2)*40,47+(i%2)*40,47+(i/2)*40);break;
+ case 7:rect(10,10,43,43);line(58,43,75,10);line(75,10,92,43);line(92,43,58,43);line(10,58,43,91);line(43,58,10,91);oval(58,58,92,92);break;
+ case 10:{SolidBrush white(Color(255,250,250,250));SolidBrush blue(Color(255,15,48,100));GraphicsPath face;face.AddArc(8,8,30,30,180,90);face.AddArc(62,8,30,30,270,90);face.AddArc(62,62,30,30,0,90);face.AddArc(8,62,30,30,90,90);face.CloseFigure();g.FillPath(&white,&face);g.FillEllipse(&blue,25,30,13,13);g.FillEllipse(&blue,62,30,13,13);Pen smile(Color(255,15,48,100),8);smile.SetStartCap(LineCapRound);smile.SetEndCap(LineCapRound);g.DrawArc(&smile,29,43,42,25,15,150);break;}
  case 9:oval(10,10,90,90);oval(32,10,68,90);line(10,50,90,50);break;
  case 8:for(int i=0;i<3;i++)rect(12+i*26,13,30+i*26,87);break;
  }
@@ -127,12 +149,27 @@ void artwork(HDC dc,int x,int y,int s,int kind){
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  switch(m){
  case WM_SIZE:browserLayout();return 0;
- case WM_CREATE:SetTimer(h,1,16,nullptr);return 0;
+ case WM_CREATE:boot=GetTickCount64();sound(0);SetTimer(h,1,16,nullptr);return 0;
  case WM_KEYDOWN:key(w);InvalidateRect(h,nullptr,FALSE);return 0;
  case WM_TIMER:{static WORD last=0;XINPUT_STATE s={};WORD b=XInputGetState(0,&s)==ERROR_SUCCESS?s.Gamepad.wButtons:0;WORD p=b&~last;last=b;const WORD masks[]={XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B};const WPARAM keys[]={VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_RETURN,VK_ESCAPE};for(int i=0;i<6;i++)if(p&masks[i])key(keys[i]);for(int i=0;i<5;i++)tileFocus[i]+=((!upper&&selected==i?1.0:0.0)-tileFocus[i])*.17;InvalidateRect(h,nullptr,FALSE);return 0;}
  case WM_ERASEBKGND:return 1;
- case WM_PAINT:{PAINTSTRUCT ps;HDC out=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);int W=r.right,H=r.bottom;if(W<1||H<1){EndPaint(h,&ps);return 0;}HDC dc=CreateCompatibleDC(out);HBITMAP bmp=CreateCompatibleBitmap(out,W,H);auto old=SelectObject(dc,bmp);for(int y=0;y<H;y+=4){HBRUSH br=CreateSolidBrush(RGB(4,35+65*y/H,100+70*y/H));RECT a={0,y,W,y+4};FillRect(dc,&a,br);DeleteObject(br);}for(int j=0;j<16;j++){HPEN wave=CreatePen(PS_SOLID,1,RGB(35+j*3,105+j*4,170+j*3));auto prev=SelectObject(dc,wave);for(int x=0;x<W;x+=5){int y=int(H*(.62+j*.006)+H*.13*sin(x*5.0/W+GetTickCount64()*.00045+j*.08));if(x==0)MoveToEx(dc,x,y,nullptr);else LineTo(dc,x,y);}SelectObject(dc,prev);DeleteObject(wave);}int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(login){label(dc,W/10,H/6,36,L"Welcome back. Select a user.");artwork(dc,W/2-65,H/3,130,3);label(dc,W/2-65,H/3+145,32,L"massPS4");label(dc,W/10,H-65,20,L"Enter / A   Select");}else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/12,H/12,24,L"massPS4");for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/5-55,48,i);label(dc,x,H/5,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W/7;int grow=int(base*.09*tileFocus[i]);int size=base+grow,x=W/12+i*(base+15)-grow/2,y=H/3-grow/2;RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(25,95,170));FillRect(dc,&a,br);DeleteObject(br);if(!upper&&i==selected)FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);label(dc,x+8,y+size-35,20,tiles[i]);}label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
+ case WM_PAINT:{PAINTSTRUCT ps;HDC out=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);int W=r.right,H=r.bottom;if(W<1||H<1){EndPaint(h,&ps);return 0;}HDC dc=CreateCompatibleDC(out);HBITMAP bmp=CreateCompatibleBitmap(out,W,H);auto old=SelectObject(dc,bmp);for(int y=0;y<H;y+=4){HBRUSH br=CreateSolidBrush(login?RGB(4,80-65*y/H,165-120*y/H):RGB(3,15-12*y/H,34-28*y/H));RECT a={0,y,W,y+4};FillRect(dc,&a,br);DeleteObject(br);}for(int j=0;j<16;j++){HPEN wave=CreatePen(PS_SOLID,1,login?RGB(12+j,50+j*2,130+j*3):RGB(4+j,15+j*2,35+j*3));auto prev=SelectObject(dc,wave);for(int x=0;x<W;x+=5){int y=int(H*(.62+j*.006)+H*.13*sin(x*5.0/W+GetTickCount64()*.00045+j*.08));if(x==0)MoveToEx(dc,x,y,nullptr);else LineTo(dc,x,y);}SelectObject(dc,prev);DeleteObject(wave);}int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(GetTickCount64()-boot<6500){
+ RECT all={0,0,W,H};FillRect(dc,&all,(HBRUSH)GetStockObject(BLACK_BRUSH));
+ double t=(GetTickCount64()-boot)/1000.0;double phase=t<2.5?t/2.5:(t-2.5)/4.0;
+ int shade=int(245*sin(3.14159265*phase));SetTextColor(dc,RGB(shade,shade,shade));
+ if(t<2.5)centered(dc,W,H/2-50,90,L"PS4");
+ else centered(dc,W,H/2-15,W/48,L"See important health and safety warnings in the Settings menu.");
+ }else if(login){
+ label(dc,W/18,H/20,70,L"PS4");
+ centered(dc,W,H/5,30,L"Welcome Back to PlayStation");
+ XINPUT_STATE state={};bool connected=XInputGetState(0,&state)==ERROR_SUCCESS;
+ centered(dc,W,H/5+42,22,connected?L"Wireless controller connected.":L"Keyboard connected.");
+ centered(dc,W,H/5+72,22,L"Who is using this controller?");
+ int x=W/2-W/14,y=H*2/5,s=W/7;RECT tile={x,y,x+s,y+s+55};HBRUSH blue=CreateSolidBrush(RGB(24,75,160));FillRect(dc,&tile,blue);DeleteObject(blue);FrameRect(dc,&tile,(HBRUSH)GetStockObject(WHITE_BRUSH));
+ artwork(dc,x+s/6,y+s/10,s*2/3,10);label(dc,x+12,y+s+10,24,L"massPS4");
+ label(dc,W/18,H-55,20,L"Enter / A   Enter     Esc / B   Cancel");
+ }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W/8;int grow=int(base*.09*tileFocus[i]);int size=base+grow,x=W/12+i*(base+15)-grow/2,y=H/4-grow/2;RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(12,24,45));FillRect(dc,&a,br);DeleteObject(br);if(!upper&&i==selected)FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x,y+size+18,30,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*3/4,22,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
  case WM_DESTROY:if(controller)controller->Close();web.Reset();controller.Reset();PostQuitMessage(0);return 0;
  }return DefWindowProcW(h,m,w,l);
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Gdiplus::GdiplusStartupInput gdInput; ULONG_PTR gdToken=0; if(Gdiplus::GdiplusStartup(&gdToken,&gdInput,nullptr)!=Gdiplus::Ok)return 1; WNDCLASSW c={};c.hInstance=instance;c.lpfnWndProc=proc;c.lpszClassName=L"massPS4Host";c.hCursor=LoadCursor(nullptr,IDC_ARROW);RegisterClassW(&c);window=CreateWindowW(c.lpszClassName,L"massPS4",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,nullptr,nullptr,instance,nullptr);if(!window)return 1;ShowWindow(window,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}Gdiplus::GdiplusShutdown(gdToken);CoUninitialize();return 0;}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);Gdiplus::GdiplusStartupInput gdInput; ULONG_PTR gdToken=0; if(Gdiplus::GdiplusStartup(&gdToken,&gdInput,nullptr)!=Gdiplus::Ok)return 1; WNDCLASSW c={};c.hInstance=instance;c.lpfnWndProc=proc;c.lpszClassName=L"massPS4Host";c.hCursor=LoadCursor(nullptr,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));RegisterClassW(&c);window=CreateWindowW(c.lpszClassName,L"massPS4",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,nullptr,nullptr,instance,nullptr);if(!window)return 1;ShowWindow(window,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}Gdiplus::GdiplusShutdown(gdToken);CoUninitialize();return 0;}
