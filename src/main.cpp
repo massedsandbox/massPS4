@@ -1,6 +1,8 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <commctrl.h>
+#pragma comment(lib,"comctl32.lib")
 #include <mmsystem.h>
 #include <vector>
 #include <cstring>
@@ -19,25 +21,25 @@ static HWND window;
 #pragma comment(lib,"shell32.lib")
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
-static HWND bar=nullptr, controls[5]={};
+static HWND bar=nullptr, controls[5]={};static HFONT browserFont=nullptr;static HBRUSH browserBrush=nullptr;
 static bool browsing=false, pending=false;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
 static void browserLayout(){
  RECT r;GetClientRect(window,&r);
  if(!bar)return;
- MoveWindow(bar,0,0,r.right,42,TRUE);
- for(int i=0;i<4;i++)MoveWindow(controls[i],i*70,4,68,34,TRUE);
- MoveWindow(controls[4],282,4,r.right>360?r.right-360:1,34,TRUE);
- HWND go=GetDlgItem(bar,106);MoveWindow(go,r.right-76,4,72,34,TRUE);
- if(controller){RECT bounds={0,42,r.right,r.bottom};controller->put_Bounds(bounds);}
+ MoveWindow(bar,0,0,r.right,64,TRUE);
+ for(int i=0;i<4;i++)MoveWindow(controls[i],12+i*76,12,70,40,TRUE);
+ MoveWindow(controls[4],320,12,r.right>420?r.right-420:1,40,TRUE);
+ HWND go=GetDlgItem(bar,106);MoveWindow(go,r.right-88,12,76,40,TRUE);
+ if(controller){RECT bounds={0,64,r.right,r.bottom};controller->put_Bounds(bounds);}
 }
 static void navigate(){
  if(!web)return;
  wchar_t value[4096]={};GetWindowTextW(controls[4],value,4096);
  std::wstring url=value;
  if(url.empty())return;
- if(url.find(L"://")==std::wstring::npos)url=L"https://"+url;
+ if(url.find(L"://")==std::wstring::npos){if(url.find(L' ')!=std::wstring::npos||url.find(L'.')==std::wstring::npos){std::wstring q;for(wchar_t ch:url){if(ch==L' ')q+=L"+";else if(ch==L'&')q+=L"%26";else if(ch==L'#')q+=L"%23";else if(ch==L'%')q+=L"%25";else q+=ch;}url=L"https://www.google.com/search?q="+q;}else url=L"https://"+url;}
  if(url.rfind(L"https://",0)==0||url.rfind(L"http://",0)==0)web->Navigate(url.c_str());
 }
 static void closeBrowser(){
@@ -45,7 +47,10 @@ static void closeBrowser(){
  if(controller)controller->put_IsVisible(FALSE);
  SetFocus(window);InvalidateRect(window,nullptr,FALSE);
 }
+static LRESULT CALLBACK addressProc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR){if(m==WM_KEYDOWN&&w==VK_RETURN){navigate();return 0;}return DefSubclassProc(h,m,w,l);}
 static LRESULT CALLBACK barProc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_CTLCOLOREDIT){SetTextColor((HDC)w,RGB(240,248,255));SetBkColor((HDC)w,RGB(17,38,69));return (LRESULT)browserBrush;}
+ if(m==WM_DRAWITEM){auto d=(DRAWITEMSTRUCT*)l;HBRUSH b=CreateSolidBrush((d->itemState&ODS_SELECTED)?RGB(38,104,180):RGB(20,48,88));FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(245,250,255));SelectObject(d->hDC,browserFont);wchar_t t[64];GetWindowTextW(d->hwndItem,t,64);DrawTextW(d->hDC,t,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);return TRUE;}
  if(m==WM_COMMAND){switch(LOWORD(w)){
  case 101:closeBrowser();break;
  case 102:if(web)web->GoBack();break;
@@ -57,12 +62,13 @@ static LRESULT CALLBACK barProc(HWND h,UINT m,WPARAM w,LPARAM l){
 static void openBrowser(){
  browsing=true;
  if(!bar){
- WNDCLASSW cls={};cls.lpfnWndProc=barProc;cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=L"massPS4BrowserBar";cls.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);RegisterClassW(&cls);
+ WNDCLASSW cls={};cls.lpfnWndProc=barProc;cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=L"massPS4BrowserBar";browserBrush=CreateSolidBrush(RGB(17,38,69));browserFont=CreateFontW(-18,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");cls.hbrBackground=browserBrush;RegisterClassW(&cls);
  bar=CreateWindowW(cls.lpszClassName,L"",WS_CHILD|WS_VISIBLE,0,0,0,0,window,nullptr,cls.hInstance,nullptr);
- const wchar_t* names[]={L"Exit",L"Back",L"Forward",L"Reload"};
- for(int i=0;i<4;i++)controls[i]=CreateWindowW(L"BUTTON",names[i],WS_CHILD|WS_VISIBLE,0,0,0,0,bar,(HMENU)(INT_PTR)(101+i),cls.hInstance,nullptr);
+ const wchar_t* names[]={L"Close",L"\u2190",L"\u2192",L"\u21bb"};
+ for(int i=0;i<4;i++)controls[i]=CreateWindowW(L"BUTTON",names[i],WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,bar,(HMENU)(INT_PTR)(101+i),cls.hInstance,nullptr);
  controls[4]=CreateWindowW(L"EDIT",L"https://www.google.com",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_AUTOHSCROLL,0,0,0,0,bar,(HMENU)105,cls.hInstance,nullptr);
- CreateWindowW(L"BUTTON",L"Go",WS_CHILD|WS_VISIBLE,0,0,0,0,bar,(HMENU)106,cls.hInstance,nullptr);
+ CreateWindowW(L"BUTTON",L"Go",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,bar,(HMENU)106,cls.hInstance,nullptr);
+ SendMessageW(controls[4],WM_SETFONT,(WPARAM)browserFont,TRUE);SetWindowSubclass(controls[4],addressProc,1,0);
  }
  ShowWindow(bar,SW_SHOW);browserLayout();
  if(controller){controller->put_IsVisible(TRUE);return;}
@@ -201,13 +207,9 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  centered(dc,W,H/2-W/96,W/48,L"See important health and safety warnings in the Settings menu.");
  }
   }else if(login&&signInStart){
- double t=double(GetTickCount64()-signInStart)/1250.0;if(t>1)t=1;
- double ease=t*t*(3-2*t);int size=int(W*.14*(1+.18*ease));int x=(W-size)/2,y=int(H*.39+(H*.30-H*.39)*ease);
- artwork(dc,x+size/6,y+size/10,size*2/3,10);
- centered(dc,W,y+size*3/4,W/43,L"massPS4");
- centered(dc,W,y+size*3/4+H/15,W/60,L"Signing in...");
- using namespace Gdiplus;Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
- for(int i=0;i<8;i++){double a=i*6.2831853/8+t*12;int opacity=45+i*25;SolidBrush dot(Color(opacity,255,255,255));float radius=W*.018f;g.FillEllipse(&dot,float(W/2+cos(a)*radius-3),float(H*.76+sin(a)*radius-3),6.f,6.f);}
+ double t=double(GetTickCount64()-signInStart)/1250.0;if(t>1)t=1;double e=t*t*(3-2*t);
+ int s=int(W*.14*(1-.08*e)),x=(W-s)/2,y=int(H*.39-H*.12*e);
+ RECT tile={x,y,x+s,y+H*36/100};HBRUSH blue=CreateSolidBrush(RGB(24,75,160));FillRect(dc,&tile,blue);DeleteObject(blue);FrameRect(dc,&tile,(HBRUSH)GetStockObject(WHITE_BRUSH));artwork(dc,x+s/6,y+s/10,s*2/3,10);label(dc,x+12,y+H*25/100,W/55,L"massPS4");
  }else if(login){
  label(dc,W/18,H/22,W/15,L"PS4");
  centered(dc,W,H/5,W/43,L"Welcome Back to PlayStation");
@@ -219,7 +221,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  label(dc,W/18,H-55,20,L"Enter / A   Enter     Esc / B   Cancel");
  }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);int p=page();if(p==5||p==6){const wchar_t* power[]={L"Log Out",L"Return to Login",L"Exit massPS4"};int n=p==5?6:3;for(int i=0;i<n;i++){int y=H/3+i*H/13;RECT a={W/10,y-5,W*9/10,y+H/14};if(i==item)FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));label(dc,W/8,y,W/48,p==5?settings[i]:power[i]);if(p==5){std::wstring value=i==0?themes[theme]:i==1?(music?L"On":L"Off"):i==2?(effects?L"On":L"Off"):i==3?std::to_wstring(volume)+L"%":i==4?(full?L"On":L"Off"):L"View";label(dc,W*65/100,y,W/48,value.c_str());}}}else{const wchar_t* status=p==0?L"No new notifications":p==1?L"Friends unavailable offline":p==2?L"No messages - offline":p==3?L"massPS4 | Local profile":p==4?L"No trophies earned":p==8?L"Internet Browser is available on the home screen":L"Welcome to massPS4";label(dc,W/10,H/3,W/48,status);}label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W*11/100;int grow=int(base*.62*tileFocus[i]);int size=base+grow,x=W/28+i*(base+4),y=H*19/100;for(int j=0;j<i;j++)x+=int(base*.62*tileFocus[j]);RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(5,12,23));FillRect(dc,&a,br);DeleteObject(br);FrameRect(dc,&a,(HBRUSH)GetStockObject(GRAY_BRUSH));if(!upper&&i==selected){FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));InflateRect(&a,-3,-3);FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x+size+8,y+size-8,W/32,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*72/100,W/53,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen     F2 / Start   Quick Menu");}SetViewportOrgEx(dc,0,0,nullptr);
  if(quick&&!login){using namespace Gdiplus;Graphics g(dc);SolidBrush shade(Color(155,0,0,0));g.FillRectangle(&shade,0,0,W,H);SolidBrush panel(Color(248,8,28,55));g.FillRectangle(&panel,0,0,W*42/100,H);label(dc,W/25,H/12,W/30,L"Quick Menu");const wchar_t* q[]={L"System Music",L"Key Tone",L"Fullscreen",L"Log Out",L"Exit massPS4"};for(int i=0;i<5;i++){int y=H/4+i*H/10;RECT a={W/40,y-6,W*40/100,y+H/12};if(i==quickItem)FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));label(dc,W/20,y,W/48,q[i]);if(i<3)label(dc,W*32/100,y,W/55,(i==0?music:i==1?effects:full)?L"On":L"Off");}}
- if(signInStart){double t=double(GetTickCount64()-signInStart)/1250.0;if(t>.72){using namespace Gdiplus;Graphics g(dc);int a=int(255*(t-.72)/.28);if(a>255)a=255;SolidBrush veil(Color(a,0,0,0));g.FillRectangle(&veil,0,0,W,H);}}
+ if(signInStart){double t=double(GetTickCount64()-signInStart)/1250.0;if(t>.35){using namespace Gdiplus;Graphics g(dc);int a=int(255*(t-.35)/.65);if(a>255)a=255;SolidBrush veil(Color(a,0,0,0));g.FillRectangle(&veil,0,0,W,H);}}
  else if(!login&&transitionStart&&GetTickCount64()-transitionStart<320){using namespace Gdiplus;Graphics g(dc);int a=int(255*(1-double(GetTickCount64()-transitionStart)/320));SolidBrush veil(Color(a,0,0,0));g.FillRectangle(&veil,0,0,W,H);}
  BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
  case WM_DESTROY:saveSettings();stopMusic();if(controller)controller->Close();web.Reset();controller.Reset();PostQuitMessage(0);return 0;
