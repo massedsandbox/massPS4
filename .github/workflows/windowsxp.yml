@@ -15,19 +15,19 @@ jobs:
         shell: pwsh
         timeout-minutes: 10
         run: |
-          choco install mingw --version=8.1.0 --yes --no-progress
+          choco install mingw --version=8.1.0 --forcex86 --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile XP candidate
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
           & ./tools/icon.ps1
-          $g = Get-ChildItem C:\tools -Filter i686-w64-mingw32-g++.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $g = Get-ChildItem "$env:ChocolateyInstall\lib\mingw" -Filter i686-w64-mingw32-g++.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (!$g) { throw "32-bit MinGW compiler not found; XP candidate cannot be built" }
           $bin = $g.Directory.FullName
           & "$bin\i686-w64-mingw32-windres.exe" build/app.rc -O coff -o build/app.o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $g.FullName -std=c++17 -O2 -static -municode -mwindows -DMASSPS4_LEGACY -DMASSPS4_XP -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 src/main.cpp build/app.o -o build/massPS4-XP-x86.exe -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 -lgdiplus -lwinmm -lcomdlg32 -lcomctl32 -lole32 -lshell32 -lgdi32 -ladvapi32
+          & $g.FullName -std=c++17 -O2 -static -municode -mwindows -DMASSPS4_LEGACY -DMASSPS4_XP -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 src/main.cpp build/app.o -o build/massPS4-XP-x86.exe "-Wl,--major-subsystem-version,5,--minor-subsystem-version,1" -lgdiplus -lwinmm -lcomdlg32 -lcomctl32 -lole32 -lshell32 -lgdi32 -ladvapi32
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
