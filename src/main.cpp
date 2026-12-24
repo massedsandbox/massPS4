@@ -153,22 +153,29 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  case WM_KEYDOWN:key(w);InvalidateRect(h,nullptr,FALSE);return 0;
  case WM_TIMER:{static WORD last=0;XINPUT_STATE s={};WORD b=XInputGetState(0,&s)==ERROR_SUCCESS?s.Gamepad.wButtons:0;WORD p=b&~last;last=b;const WORD masks[]={XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B};const WPARAM keys[]={VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_RETURN,VK_ESCAPE};for(int i=0;i<6;i++)if(p&masks[i])key(keys[i]);for(int i=0;i<5;i++)tileFocus[i]+=((!upper&&selected==i?1.0:0.0)-tileFocus[i])*.17;InvalidateRect(h,nullptr,FALSE);return 0;}
  case WM_ERASEBKGND:return 1;
- case WM_PAINT:{PAINTSTRUCT ps;HDC out=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);int W=r.right,H=r.bottom;if(W<1||H<1){EndPaint(h,&ps);return 0;}HDC dc=CreateCompatibleDC(out);HBITMAP bmp=CreateCompatibleBitmap(out,W,H);auto old=SelectObject(dc,bmp);for(int y=0;y<H;y+=4){HBRUSH br=CreateSolidBrush(login?RGB(4,80-65*y/H,165-120*y/H):RGB(3,15-12*y/H,34-28*y/H));RECT a={0,y,W,y+4};FillRect(dc,&a,br);DeleteObject(br);}for(int j=0;j<16;j++){HPEN wave=CreatePen(PS_SOLID,1,login?RGB(12+j,50+j*2,130+j*3):RGB(4+j,15+j*2,35+j*3));auto prev=SelectObject(dc,wave);for(int x=0;x<W;x+=5){int y=int(H*(.62+j*.006)+H*.13*sin(x*5.0/W+GetTickCount64()*.00045+j*.08));if(x==0)MoveToEx(dc,x,y,nullptr);else LineTo(dc,x,y);}SelectObject(dc,prev);DeleteObject(wave);}int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(GetTickCount64()-boot<6500){
+ case WM_PAINT:{PAINTSTRUCT ps;HDC out=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);int W=r.right,H=r.bottom;if(W<1||H<1){EndPaint(h,&ps);return 0;}HDC dc=CreateCompatibleDC(out);HBITMAP bmp=CreateCompatibleBitmap(out,W,H);auto old=SelectObject(dc,bmp);{
+ using namespace Gdiplus;
+ Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+ LinearGradientBrush bg(Point(0,0),Point(0,H),login?Color(255,6,87,155):Color(255,5,16,32),login?Color(255,1,7,47):Color(255,0,0,0));g.FillRectangle(&bg,0,0,W,H);
+ float drift=float(sin(GetTickCount64()*.00025)*W*.025);
+ GraphicsPath ribbon;ribbon.StartFigure();ribbon.AddBezier(-W*.1f,H*.15f,W*.25f,H*.52f,W*.65f,H*.49f,W*.83f,H*1.12f);ribbon.AddBezier(W*.83f,H*1.12f,W*.55f,H*.58f,W*.17f,H*.52f,-W*.1f,H*.25f);ribbon.CloseFigure();
+ g.TranslateTransform(drift,0);SolidBrush glow(login?Color(35,28,130,255):Color(80,8,63,130));g.FillPath(&glow,&ribbon);
+ }int offset=0;if(transitionStart){double t=double(GetTickCount64()-transitionStart)/320.0;if(t<1)offset=int(35*(1-t)*(1-t));}SetViewportOrgEx(dc,0,offset,nullptr);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(245,249,255));if(GetTickCount64()-boot<6500){
  RECT all={0,0,W,H};FillRect(dc,&all,(HBRUSH)GetStockObject(BLACK_BRUSH));
  double t=(GetTickCount64()-boot)/1000.0;double phase=t<2.5?t/2.5:(t-2.5)/4.0;
  int shade=int(245*sin(3.14159265*phase));SetTextColor(dc,RGB(shade,shade,shade));
  if(t<2.5)centered(dc,W,H/2-50,90,L"PS4");
  else centered(dc,W,H/2-15,W/48,L"See important health and safety warnings in the Settings menu.");
  }else if(login){
- label(dc,W/18,H/20,70,L"PS4");
- centered(dc,W,H/5,30,L"Welcome Back to PlayStation");
+ label(dc,W/18,H/22,W/15,L"PS4");
+ centered(dc,W,H/5,W/43,L"Welcome Back to PlayStation");
  XINPUT_STATE state={};bool connected=XInputGetState(0,&state)==ERROR_SUCCESS;
- centered(dc,W,H/5+42,22,connected?L"Wireless controller connected.":L"Keyboard connected.");
- centered(dc,W,H/5+72,22,L"Who is using this controller?");
- int x=W/2-W/14,y=H*2/5,s=W/7;RECT tile={x,y,x+s,y+s+55};HBRUSH blue=CreateSolidBrush(RGB(24,75,160));FillRect(dc,&tile,blue);DeleteObject(blue);FrameRect(dc,&tile,(HBRUSH)GetStockObject(WHITE_BRUSH));
- artwork(dc,x+s/6,y+s/10,s*2/3,10);label(dc,x+12,y+s+10,24,L"massPS4");
+ centered(dc,W,H/5+H/16,W/55,connected?L"Wireless controller connected.":L"Keyboard connected.");
+ centered(dc,W,H/5+H/10,W/55,L"Who is using this controller?");
+ int x=W*43/100,y=H*39/100,s=W*14/100;RECT tile={x,y,x+s,y+H*36/100};HBRUSH blue=CreateSolidBrush(RGB(24,75,160));FillRect(dc,&tile,blue);DeleteObject(blue);FrameRect(dc,&tile,(HBRUSH)GetStockObject(WHITE_BRUSH));
+ artwork(dc,x+s/6,y+s/10,s*2/3,10);label(dc,x+12,y+H*25/100,W/55,L"massPS4");RECT line={0,H*87/100,W,H*87/100+1};FillRect(dc,&line,(HBRUSH)GetStockObject(GRAY_BRUSH));
  label(dc,W/18,H-55,20,L"Enter / A   Enter     Esc / B   Cancel");
- }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W/8;int grow=int(base*.09*tileFocus[i]);int size=base+grow,x=W/12+i*(base+15)-grow/2,y=H/4-grow/2;RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(12,24,45));FillRect(dc,&a,br);DeleteObject(br);if(!upper&&i==selected)FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x,y+size+18,30,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*3/4,22,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
+ }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W*11/100;int grow=int(base*.62*tileFocus[i]);int size=base+grow,x=W/28+i*(base+4),y=H*19/100;for(int j=0;j<i;j++)x+=int(base*.62*tileFocus[j]);RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(5,12,23));FillRect(dc,&a,br);DeleteObject(br);FrameRect(dc,&a,(HBRUSH)GetStockObject(GRAY_BRUSH));if(!upper&&i==selected){FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));InflateRect(&a,-3,-3);FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x+size+8,y+size-8,W/32,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*72/100,W/53,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
  case WM_DESTROY:if(controller)controller->Close();web.Reset();controller.Reset();PostQuitMessage(0);return 0;
  }return DefWindowProcW(h,m,w,l);
 }
