@@ -86,13 +86,13 @@ static ULONGLONG boot=0;
 static constexpr int bootDuration=8500;
 static void sound(int type){
  static std::vector<short> samples[4];
- static std::vector<unsigned char> waves[4];
+ static std::vector<unsigned char> waves[5];
  if(waves[type].empty()){
- int n=type==0?44100: type==2?7500:4000;
+ int n=type==4?55125:type==0?44100: type==2?7500:4000;
  auto &v=waves[type];v.resize(44+n*2);
  auto put=[&](int p,unsigned x,int bytes){for(int i=0;i<bytes;i++)v[p+i]=(unsigned char)(x>>(8*i));};
  memcpy(v.data(),"RIFF",4);put(4,36+n*2,4);memcpy(v.data()+8,"WAVEfmt ",8);put(16,16,4);put(20,1,2);put(22,1,2);put(24,44100,4);put(28,88200,4);put(32,2,2);put(34,16,2);memcpy(v.data()+36,"data",4);put(40,n*2,4);
- for(int i=0;i<n;i++){double t=i/44100.0,u=double(i)/n;double f=type==0?220:type==1?880:type==2?660:330;double a=sin(3.14159265*u)*exp(-2*u);double s=sin(6.2831853*f*t)+.35*sin(6.2831853*f*1.5*t);put(44+i*2,(unsigned short)(short)(5000*a*s),2);}
+ for(int i=0;i<n;i++){double t=i/44100.0,u=double(i)/n;double f=type==0?220:type==1?880:type==2?660:330;double a=sin(3.14159265*u)*exp(-2*u);double s=sin(6.2831853*f*t)+.35*sin(6.2831853*f*1.5*t);if(type==4){s=0;const double notes[]={440,554.365,659.255,880};for(int j=0;j<4;j++){double d=t-j*.12;if(d>=0)s+=sin(6.2831853*notes[j]*d)* (1-exp(-d*35))*exp(-d*4)*.65;}a=1-u;}put(44+i*2,(unsigned short)(short)(5000*a*s),2);}
  }
  PlaySoundW(reinterpret_cast<LPCWSTR>(waves[type].data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);
 }
@@ -112,7 +112,7 @@ void key(WPARAM k){
  if(GetTickCount64()-boot<bootDuration)return;
  if(k==VK_LEFT||k==VK_RIGHT||k==VK_UP||k==VK_DOWN)sound(1);else if(k==VK_RETURN)sound(2);else if(k==VK_ESCAPE)sound(3);
  if(browsing){if(k==VK_ESCAPE)closeBrowser();return;}
- if(login){if(k==VK_RETURN&&!signInStart){signInStart=GetTickCount64();}return;}
+ if(login){if(k==VK_RETURN&&!signInStart){signInStart=GetTickCount64();sound(4);}return;}
  if(k==VK_ESCAPE){if(detail)detail=false;else login=true;transitionStart=GetTickCount64();return;}
  if(detail)return;
  if(k==VK_UP)upper=true;
