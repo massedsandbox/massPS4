@@ -11,14 +11,23 @@
 #include <string>
 #include <cmath>
 #include <commdlg.h>
+#ifndef MASSPS4_XP
 #include <filesystem>
+#endif
 #include "core/boot.h"
 #include "core/platformer.h"
 static bool sonicActive=false;static masscore::Platformer sonic;static ULONGLONG sonicTick=0;
 #pragma comment(lib,"comdlg32.lib")
 #include <gdiplus.h>
 #pragma comment(lib,"gdiplus.lib")
-#ifdef MASSPS4_LEGACY
+#ifdef MASSPS4_XP
+static ULONGLONG retroTick(){static DWORD last=0;static ULONGLONG high=0;DWORD now=GetTickCount();if(now<last)high+=0x100000000ULL;last=now;return high+now;}
+#define GetTickCount64 retroTick
+static DWORD WINAPI retroGetState(DWORD,XINPUT_STATE*){return ERROR_DEVICE_NOT_CONNECTED;}
+static DWORD WINAPI retroSetState(DWORD,XINPUT_VIBRATION*){return ERROR_DEVICE_NOT_CONNECTED;}
+#define XInputGetState retroGetState
+#define XInputSetState retroSetState
+#elif defined(MASSPS4_LEGACY)
 #pragma comment(lib,"xinput9_1_0.lib")
 #else
 #pragma comment(lib,"xinput.lib")
@@ -38,12 +47,18 @@ static bool browsing=false, pending=false;static std::wstring notice;static std:
 static void openGuest(){
  wchar_t filename[32768]={};OPENFILENAMEW dialog={};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=window;dialog.lpstrFilter=L"Experimental ELF programs\0*.elf;*.bin\0All files\0*.*\0";dialog.lpstrFile=filename;dialog.nMaxFile=32768;dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;dialog.lpstrTitle=L"massPS4 Core - Open experimental ELF";
  if(!GetOpenFileNameW(&dialog))return;
- try{std::ifstream f(std::filesystem::path(filename),std::ios::binary);if(!f){notice=L"Cannot open file";return;}masscore::GuestMemory memory;auto boot=masscore::loadElf(f,memory);if(!boot.ok){notice=L"Core: "+std::wstring(boot.error.begin(),boot.error.end());return;}auto cpu=masscore::runTestCpu(memory,boot.entry);if(cpu.halted&&cpu.rax==0x4d534f4e){sonic=masscore::Platformer{};sonicActive=true;sonicTick=GetTickCount64();}else if(cpu.halted)notice=L"Test program halted. RAX = "+std::to_wstring(cpu.rax);else notice=L"Core: "+std::wstring(cpu.error.begin(),cpu.error.end());}catch(const std::exception&){notice=L"Core: unable to allocate or load guest";}
+ try{
+#ifdef MASSPS4_XP
+ std::ifstream f(filename,std::ios::binary);
+#else
+ std::ifstream f(std::filesystem::path(filename),std::ios::binary);
+#endif
+if(!f){notice=L"Cannot open file";return;}masscore::GuestMemory memory;auto boot=masscore::loadElf(f,memory);if(!boot.ok){notice=L"Core: "+std::wstring(boot.error.begin(),boot.error.end());return;}auto cpu=masscore::runTestCpu(memory,boot.entry);if(cpu.halted&&cpu.rax==0x4d534f4e){sonic=masscore::Platformer{};sonicActive=true;sonicTick=GetTickCount64();}else if(cpu.halted)notice=L"Test program halted. RAX = "+std::to_wstring(cpu.rax);else notice=L"Core: "+std::wstring(cpu.error.begin(),cpu.error.end());}catch(const std::exception&){notice=L"Core: unable to allocate or load guest";}
 }
 #ifdef MASSPS4_LEGACY
 static void browserLayout(){}
 static void closeBrowser(){browsing=false;}
-static void openBrowser(){notice=L"Internet Browser unavailable in Windows 7 Lite edition.";}
+static void openBrowser(){notice=L"Internet Browser unavailable in offline Retro / Lite edition.";}
 #else
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
