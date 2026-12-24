@@ -1,6 +1,10 @@
 name: Windows XP Retro experimental
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-2022
@@ -27,3 +31,10 @@ jobs:
         with:
           name: massPS4-XP-x86-experimental
           path: build/massPS4-XP-x86.exe
+      - name: Publish experimental XP release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "xp-$env:GITHUB_RUN_NUMBER" build/massPS4-XP-x86.exe --target "$env:GITHUB_SHA" --title "massPS4 XP Retro experimental" --prerelease --notes "Experimental XP candidate; runtime compatibility not verified."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
