@@ -4,6 +4,8 @@
 #include <xinput.h>
 #include <string>
 #include <cmath>
+#include <gdiplus.h>
+#pragma comment(lib,"gdiplus.lib")
 #pragma comment(lib,"xinput.lib")
 static HWND window;
 static bool full=false, login=true, upper=false, detail=false;
@@ -29,7 +31,27 @@ void key(WPARAM k){
  if(k==VK_RETURN){detail=true;transitionStart=GetTickCount64();}
 }
 void label(HDC dc,int x,int y,int size,const wchar_t* s){HFONT f=CreateFontW(-size,0,0,0,FW_LIGHT,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");auto old=SelectObject(dc,f);TextOutW(dc,x,y,s,lstrlenW(s));SelectObject(dc,old);DeleteObject(f);}
-void artwork(HDC dc,int x,int y,int s,int kind){int saved=SaveDC(dc);SetViewportOrgEx(dc,x,y,nullptr);SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,100,100,nullptr);SetViewportExtEx(dc,s,s,nullptr);HPEN p=CreatePen(PS_SOLID,3,RGB(245,250,255));SelectObject(dc,p);SelectObject(dc,GetStockObject(NULL_BRUSH));auto line=[&](int a,int b,int c,int d){MoveToEx(dc,a,b,nullptr);LineTo(dc,c,d);};switch(kind){case 0:Ellipse(dc,15,15,85,85);line(50,43,50,72);Ellipse(dc,47,29,53,35);break;case 1:Ellipse(dc,12,12,46,46);Ellipse(dc,54,12,88,46);Arc(dc,4,45,54,96,54,70,4,70);Arc(dc,46,45,96,96,96,70,46,70);break;case 2:Rectangle(dc,8,22,92,78);line(8,22,50,55);line(50,55,92,22);break;case 3:Ellipse(dc,33,9,67,43);RoundRect(dc,17,49,83,90,25,25);break;case 4:RoundRect(dc,29,10,71,60,15,15);Arc(dc,9,15,40,53,9,15,40,53);Arc(dc,60,15,91,53,60,53,91,15);line(50,60,50,83);line(28,84,72,84);break;case 5:RoundRect(dc,9,30,91,83,8,8);Rectangle(dc,34,15,66,30);line(9,48,91,48);Rectangle(dc,44,44,56,56);break;case 6:Arc(dc,13,13,87,87,66,13,34,13);line(50,5,50,49);break;case 7:for(int i=0;i<4;i++)Rectangle(dc,12+(i%2)*40,12+(i/2)*40,47+(i%2)*40,47+(i/2)*40);break;case 8:for(int i=0;i<3;i++)Rectangle(dc,12+i*26,13,30+i*26,87);break;}RestoreDC(dc,saved);DeleteObject(p);}
+void artwork(HDC dc,int x,int y,int s,int kind){
+ using namespace Gdiplus;
+ POINT origin={0,0};GetViewportOrgEx(dc,&origin);
+ Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+ g.TranslateTransform(float(x+origin.x),float(y+origin.y));g.ScaleTransform(s/100.f,s/100.f);
+ Pen p(Color(255,245,250,255),3.f);p.SetStartCap(LineCapRound);p.SetEndCap(LineCapRound);p.SetLineJoin(LineJoinRound);
+ auto line=[&](int a,int b,int c,int d){g.DrawLine(&p,a,b,c,d);};
+ auto rect=[&](int a,int b,int c,int d){g.DrawRectangle(&p,a,b,c-a,d-b);};
+ auto oval=[&](int a,int b,int c,int d){g.DrawEllipse(&p,a,b,c-a,d-b);};
+ switch(kind){
+ case 0:oval(15,15,85,85);line(50,43,50,72);oval(48,29,52,33);break;
+ case 1:oval(12,12,46,46);oval(54,12,88,46);g.DrawArc(&p,4,48,50,48,180,180);g.DrawArc(&p,46,48,50,48,180,180);break;
+ case 2:rect(8,22,92,78);line(8,22,50,55);line(50,55,92,22);break;
+ case 3:{oval(33,9,67,43);GraphicsPath path;path.AddArc(17,49,24,24,180,90);path.AddArc(59,49,24,24,270,90);path.AddArc(59,66,24,24,0,90);path.AddArc(17,66,24,24,90,90);path.CloseFigure();g.DrawPath(&p,&path);break;}
+ case 4:g.DrawArc(&p,29,10,42,50,0,180);line(29,10,71,10);line(29,10,29,35);line(71,10,71,35);g.DrawArc(&p,9,15,31,38,0,180);g.DrawArc(&p,60,15,31,38,0,180);line(50,60,50,83);line(28,84,72,84);break;
+ case 5:rect(9,30,91,83);rect(34,15,66,30);line(9,48,91,48);rect(44,44,56,56);break;
+ case 6:g.DrawArc(&p,13,13,74,74,-55,290);line(50,5,50,49);break;
+ case 7:for(int i=0;i<4;i++)rect(12+(i%2)*40,12+(i/2)*40,47+(i%2)*40,47+(i/2)*40);break;
+ case 8:for(int i=0;i<3;i++)rect(12+i*26,13,30+i*26,87);break;
+ }
+}
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  switch(m){
  case WM_CREATE:SetTimer(h,1,16,nullptr);return 0;
@@ -40,4 +62,4 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  case WM_DESTROY:PostQuitMessage(0);return 0;
  }return DefWindowProcW(h,m,w,l);
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){WNDCLASSW c={};c.hInstance=instance;c.lpfnWndProc=proc;c.lpszClassName=L"massPS4Host";c.hCursor=LoadCursor(nullptr,IDC_ARROW);RegisterClassW(&c);window=CreateWindowW(c.lpszClassName,L"massPS4",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,nullptr,nullptr,instance,nullptr);if(!window)return 1;ShowWindow(window,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return 0;}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){Gdiplus::GdiplusStartupInput gdInput; ULONG_PTR gdToken=0; if(Gdiplus::GdiplusStartup(&gdToken,&gdInput,nullptr)!=Gdiplus::Ok)return 1; WNDCLASSW c={};c.hInstance=instance;c.lpfnWndProc=proc;c.lpszClassName=L"massPS4Host";c.hCursor=LoadCursor(nullptr,IDC_ARROW);RegisterClassW(&c);window=CreateWindowW(c.lpszClassName,L"massPS4",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,nullptr,nullptr,instance,nullptr);if(!window)return 1;ShowWindow(window,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}Gdiplus::GdiplusShutdown(gdToken);return 0;}
