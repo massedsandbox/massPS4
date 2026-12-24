@@ -33,15 +33,19 @@ static DWORD WINAPI retroSetState(DWORD,XINPUT_VIBRATION*){return ERROR_DEVICE_N
 #pragma comment(lib,"xinput.lib")
 #endif
 static HWND window;
+#ifndef MASSPS4_LEGACY
 #include <wrl.h>
+#endif
 #ifndef MASSPS4_LEGACY
 #include <WebView2.h>
 #endif
 #include <shlobj.h>
 #pragma comment(lib,"ole32.lib")
 #pragma comment(lib,"shell32.lib")
+#ifndef MASSPS4_LEGACY
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
+#endif
 static HWND bar=nullptr, controls[5]={};static HFONT browserFont=nullptr;static HBRUSH browserBrush=nullptr;
 static bool browsing=false, pending=false;static std::wstring notice;static std::vector<std::wstring> history;static std::wstring toast;static ULONGLONG toastStart=0;static void notify(const wchar_t* s){toast=s;toastStart=GetTickCount64();history.insert(history.begin(),s);if(history.size()>20)history.pop_back();}
 static void openGuest(){
@@ -49,7 +53,7 @@ static void openGuest(){
  if(!GetOpenFileNameW(&dialog))return;
  try{
 #ifdef MASSPS4_XP
- std::ifstream f(filename,std::ios::binary);
+ char narrow[32768]={}; BOOL substituted=FALSE; if(!WideCharToMultiByte(CP_ACP,WC_NO_BEST_FIT_CHARS,filename,-1,narrow,sizeof(narrow),nullptr,&substituted)||substituted){notice=L"XP: file path must use local code page characters.";return;} std::ifstream f(narrow,std::ios::binary);
 #else
  std::ifstream f(std::filesystem::path(filename),std::ios::binary);
 #endif
