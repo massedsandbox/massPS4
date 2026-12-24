@@ -61,4 +61,23 @@ jobs:
               gh release delete-asset "$old" massPS4-Win7-x64.exe --yes
             fi
           done
-          gh release create "$tag" dist/*.exe --target "$GITHUB_SHA" --title "massPS4 $tag" --notes "Standard and experimental Windows 7 Lite builds. XP is not included until compatibility is verified."
+          cat > release-notes.md <<'EOF'
+          ## massPS4 1.0 — Windows console experience
+
+          Native C++ interface inspired by PS4, with local profiles, themes, music, trophies, library, massPS Store and 15 playable mini-game prototypes.
+
+          ### Downloads
+          - **massPS4.exe** — Standard x64, Windows 10/11; WebView2 Runtime required for browser.
+          - **massPS4-Win7-x86.exe** — Lite, Windows 7 SP1+, without browser.
+          - **XP Retro** — separate experimental prerelease in the [release list](https://github.com/massedsandbox/massPS4/releases). Interface launch confirmed in an XP VM; performance not yet verified.
+
+          ### Links
+          [Website](https://massedsandbox.github.io/massPS4/) · [README](https://github.com/massedsandbox/massPS4#readme)
+
+          Commercial PS4 games and PSN are not supported. Independent project, not affiliated with Sony.
+          EOF
+          previous=$(gh release list --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
+            gh release edit "$previous" --notes-file release-notes.md
+          fi
+          gh release create "$tag" dist/*.exe --target "$GITHUB_SHA" --title "massPS4 1.0 ($tag)" --notes-file release-notes.md
