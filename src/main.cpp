@@ -99,7 +99,7 @@ static void sound(int type){
 static bool full=false, login=true, upper=false, detail=false;
 static int selected=0, functionIndex=0;
 static double tileFocus[5]={1,0,0,0,0};
-static ULONGLONG transitionStart=0;
+static ULONGLONG transitionStart=0, signInStart=0;
 static WINDOWPLACEMENT placement={sizeof(WINDOWPLACEMENT)};
 static const wchar_t* tiles[]={L"What's New",L"Library",L"Internet Browser",L"Settings",L"Power"};
 static const wchar_t* functions[]={L"Notifications",L"Friends",L"Messages",L"Profile",L"Trophies",L"Settings",L"Power"};
@@ -112,7 +112,7 @@ void key(WPARAM k){
  if(GetTickCount64()-boot<bootDuration)return;
  if(k==VK_LEFT||k==VK_RIGHT||k==VK_UP||k==VK_DOWN)sound(1);else if(k==VK_RETURN)sound(2);else if(k==VK_ESCAPE)sound(3);
  if(browsing){if(k==VK_ESCAPE)closeBrowser();return;}
- if(login){if(k==VK_RETURN){login=false;transitionStart=GetTickCount64();}return;}
+ if(login){if(k==VK_RETURN&&!signInStart){signInStart=GetTickCount64();}return;}
  if(k==VK_ESCAPE){if(detail)detail=false;else login=true;transitionStart=GetTickCount64();return;}
  if(detail)return;
  if(k==VK_UP)upper=true;
@@ -151,7 +151,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  case WM_SIZE:browserLayout();return 0;
  case WM_CREATE:boot=GetTickCount64();sound(0);SetTimer(h,1,16,nullptr);return 0;
  case WM_KEYDOWN:key(w);InvalidateRect(h,nullptr,FALSE);return 0;
- case WM_TIMER:{static WORD last=0;XINPUT_STATE s={};WORD b=XInputGetState(0,&s)==ERROR_SUCCESS?s.Gamepad.wButtons:0;WORD p=b&~last;last=b;const WORD masks[]={XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B};const WPARAM keys[]={VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_RETURN,VK_ESCAPE};for(int i=0;i<6;i++)if(p&masks[i])key(keys[i]);for(int i=0;i<5;i++)tileFocus[i]+=((!upper&&selected==i?1.0:0.0)-tileFocus[i])*.17;InvalidateRect(h,nullptr,FALSE);return 0;}
+ case WM_TIMER:{if(signInStart&&GetTickCount64()-signInStart>=1250){login=false;signInStart=0;transitionStart=GetTickCount64();}static WORD last=0;XINPUT_STATE s={};WORD b=XInputGetState(0,&s)==ERROR_SUCCESS?s.Gamepad.wButtons:0;WORD p=b&~last;last=b;const WORD masks[]={XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B};const WPARAM keys[]={VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_RETURN,VK_ESCAPE};for(int i=0;i<6;i++)if(p&masks[i])key(keys[i]);for(int i=0;i<5;i++)tileFocus[i]+=((!upper&&selected==i?1.0:0.0)-tileFocus[i])*.17;InvalidateRect(h,nullptr,FALSE);return 0;}
  case WM_ERASEBKGND:return 1;
  case WM_PAINT:{PAINTSTRUCT ps;HDC out=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);int W=r.right,H=r.bottom;if(W<1||H<1){EndPaint(h,&ps);return 0;}HDC dc=CreateCompatibleDC(out);HBITMAP bmp=CreateCompatibleBitmap(out,W,H);auto old=SelectObject(dc,bmp);{
  using namespace Gdiplus;
@@ -184,6 +184,14 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  double u=t-3.5;int shade=int(190*fade(u/.8)*fade((5.0-u)/.9));SetTextColor(dc,RGB(shade,shade,shade));
  centered(dc,W,H/2-W/96,W/48,L"See important health and safety warnings in the Settings menu.");
  }
+  }else if(login&&signInStart){
+ double t=double(GetTickCount64()-signInStart)/1250.0;if(t>1)t=1;
+ double ease=t*t*(3-2*t);int size=int(W*.14*(1+.18*ease));int x=(W-size)/2,y=int(H*.39+(H*.30-H*.39)*ease);
+ artwork(dc,x+size/6,y+size/10,size*2/3,10);
+ centered(dc,W,y+size*3/4,W/43,L"massPS4");
+ centered(dc,W,y+size*3/4+H/15,W/60,L"Signing in...");
+ using namespace Gdiplus;Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+ for(int i=0;i<8;i++){double a=i*6.2831853/8+t*12;int opacity=45+i*25;SolidBrush dot(Color(opacity,255,255,255));float radius=W*.018f;g.FillEllipse(&dot,float(W/2+cos(a)*radius-3),float(H*.76+sin(a)*radius-3),6.f,6.f);}
  }else if(login){
  label(dc,W/18,H/22,W/15,L"PS4");
  centered(dc,W,H/5,W/43,L"Welcome Back to PlayStation");
@@ -193,7 +201,10 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  int x=W*43/100,y=H*39/100,s=W*14/100;RECT tile={x,y,x+s,y+H*36/100};HBRUSH blue=CreateSolidBrush(RGB(24,75,160));FillRect(dc,&tile,blue);DeleteObject(blue);FrameRect(dc,&tile,(HBRUSH)GetStockObject(WHITE_BRUSH));
  artwork(dc,x+s/6,y+s/10,s*2/3,10);label(dc,x+12,y+H*25/100,W/55,L"massPS4");RECT line={0,H*87/100,W,H*87/100+1};FillRect(dc,&line,(HBRUSH)GetStockObject(GRAY_BRUSH));
  label(dc,W/18,H-55,20,L"Enter / A   Enter     Esc / B   Cancel");
- }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W*11/100;int grow=int(base*.62*tileFocus[i]);int size=base+grow,x=W/28+i*(base+4),y=H*19/100;for(int j=0;j<i;j++)x+=int(base*.62*tileFocus[j]);RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(5,12,23));FillRect(dc,&a,br);DeleteObject(br);FrameRect(dc,&a,(HBRUSH)GetStockObject(GRAY_BRUSH));if(!upper&&i==selected){FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));InflateRect(&a,-3,-3);FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x+size+8,y+size-8,W/32,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*72/100,W/53,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
+ }else if(detail){label(dc,W/10,H/6,40,upper?functions[functionIndex]:tiles[selected]);label(dc,W/10,H/3,24,L"No content available");label(dc,W/10,H-65,20,L"Esc / B   Back");}else{label(dc,W/2,H/18,22,L"massPS4");SYSTEMTIME now;GetLocalTime(&now);wchar_t clock[16];wsprintfW(clock,L"%02u:%02u",now.wHour,now.wMinute);label(dc,W-W/9,H/18,22,clock);for(int i=0;i<7;i++){int x=W/12+i*(W*5/6)/7;artwork(dc,x+12,H/9-20,38,i);if(upper&&i==functionIndex)label(dc,x,H/6,16,functions[i]);if(upper&&i==functionIndex){RECT a={x,H/5+25,x+90,H/5+28};FillRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}}for(int i=0;i<5;i++){int base=W*11/100;int grow=int(base*.62*tileFocus[i]);int size=base+grow,x=W/28+i*(base+4),y=H*19/100;for(int j=0;j<i;j++)x+=int(base*.62*tileFocus[j]);RECT a={x,y,x+size,y+size};HBRUSH br=CreateSolidBrush(RGB(5,12,23));FillRect(dc,&a,br);DeleteObject(br);FrameRect(dc,&a,(HBRUSH)GetStockObject(GRAY_BRUSH));if(!upper&&i==selected){FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));InflateRect(&a,-3,-3);FrameRect(dc,&a,(HBRUSH)GetStockObject(WHITE_BRUSH));}artwork(dc,x+size/4,y+size/5,size/2,i==0?7:i==1?8:i==2?9:i==3?5:6);if(!upper&&i==selected)label(dc,x+size+8,y+size-8,W/32,tiles[i]);}if(!upper&&selected==0)centered(dc,W,H*72/100,W/53,L"Offline mode - massPS4");label(dc,W/12,H-65,20,L"Enter / A   Select     Esc / B   Back     F11   Fullscreen");}SetViewportOrgEx(dc,0,0,nullptr);
+ if(signInStart){double t=double(GetTickCount64()-signInStart)/1250.0;if(t>.72){using namespace Gdiplus;Graphics g(dc);int a=int(255*(t-.72)/.28);if(a>255)a=255;SolidBrush veil(Color(a,0,0,0));g.FillRectangle(&veil,0,0,W,H);}}
+ else if(!login&&transitionStart&&GetTickCount64()-transitionStart<320){using namespace Gdiplus;Graphics g(dc);int a=int(255*(1-double(GetTickCount64()-transitionStart)/320));SolidBrush veil(Color(a,0,0,0));g.FillRectangle(&veil,0,0,W,H);}
+ BitBlt(out,0,0,W,H,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);EndPaint(h,&ps);return 0;}
  case WM_DESTROY:if(controller)controller->Close();web.Reset();controller.Reset();PostQuitMessage(0);return 0;
  }return DefWindowProcW(h,m,w,l);
 }
