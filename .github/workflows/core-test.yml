@@ -1,0 +1,11 @@
+name: Emulator core tests
+on: [push, pull_request]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic tests/core_test.cpp -o core_test
+          ./core_test
